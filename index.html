@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZIYAD SHOP</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Arial}
+body{background:#eef2f7;color:#17243a}
+header{background:#0b1930;color:white;padding:18px 6%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:15px}
+.logo{font-size:27px;font-weight:bold}.logo span{color:#54a6ff}
+nav{display:flex;gap:18px;flex-wrap:wrap}nav a{color:white;text-decoration:none}
+button{cursor:pointer;border:0;border-radius:6px;padding:11px 15px;font-weight:bold}
+.primary{background:#1769c2;color:white}
+.hero{background:#102849;color:white;padding:65px 7%}
+.hero h1{font-size:42px;margin-bottom:15px}.hero span{color:#55aaff}
+.hero p{color:#c7d8ec;margin-bottom:20px}
+main{max-width:1200px;margin:auto;padding:35px 20px}
+.toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:20px 0 25px}
+input,select{padding:12px;border:1px solid #ccd5e1;border-radius:6px;width:100%;margin:7px 0}
+#search{flex:1;min-width:200px}
+.products{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:20px}
+.card{background:white;border-radius:10px;padding:15px;box-shadow:0 3px 12px #00000012}
+.card img{width:100%;height:180px;object-fit:contain;background:#f2f5f9;border-radius:7px}
+.card h3{margin:12px 0}.price{color:#1769c2;font-weight:bold;margin:10px 0}
+.card button{margin-top:8px;width:100%}
+.panel{background:white;padding:22px;border-radius:10px;margin:25px 0;box-shadow:0 3px 12px #00000012}
+#cartItems p{padding:10px;border-bottom:1px solid #ddd}
+footer{text-align:center;background:#0b1930;color:white;padding:25px;margin-top:30px}
+.notice{padding:12px;background:#fff3cd;border-radius:7px;margin:15px 0}
+@media(max-width:600px){.hero h1{font-size:32px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">ZIYAD <span>SHOP.</span></div>
+  <nav><a href="#">Accueil</a><a href="#catalogue">Produits</a><a href="#panier">Panier 🛒</a></nav>
+</header>
+<section class="hero">
+  <h1>Bienvenue chez <span>ZIYAD SHOP</span></h1>
+  <p>Découvre nos produits et profite de notre boutique en ligne.</p>
+  <button class="primary" onclick="document.querySelector('#catalogue').scrollIntoView()">Découvrir les produits</button>
+</section>
+<main>
+<section id="catalogue">
+<h2>Notre catalogue</h2>
+<div class="toolbar">
+  <input id="search" placeholder="🔎 Rechercher un produit...">
+  <select id="category">
+    <option value="">Toutes les catégories</option>
+    <option>Gaming</option><option>Électronique</option><option>Vêtements</option><option>Accessoires</option><option>Autres</option>
+  </select>
+</div>
+<div id="status" class="notice">Chargement des produits...</div>
+<div class="products" id="products"></div>
+</section>
+<section class="panel" id="panier">
+<h2>🛒 Mon panier</h2>
+<div id="cartItems">Ton panier est vide.</div><br>
+<h3 id="total">Total : 0 MAD</h3><br>
+<button class="primary" onclick="orderInstagram()">Commander sur Instagram</button>
+</section>
+</main>
+<footer><h3>ZIYAD SHOP.</h3><p>Merci de votre visite !</p><p>© 2026 ZIYAD SHOP</p></footer>
+<script type="module">
+import { supabase } from './supabase.js';
+const INSTAGRAM = 'https://www.instagram.com/ziyad.shop13/';
+let products = [];
+let cart = [];
+
+function safe(value){return String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderProducts(){
+  const search=document.getElementById('search').value.toLowerCase();
+  const category=document.getElementById('category').value;
+  const filtered=products.filter(p=>p.name.toLowerCase().includes(search)&&(!category||p.category===category));
+  document.getElementById('products').innerHTML=filtered.length?filtered.map(p=>`
+    <article class="card">
+      <img src="${safe(p.image_url || 'https://placehold.co/300x200?text=ZIYAD+SHOP')}" alt="${safe(p.name)}">
+      <h3>${safe(p.name)}</h3><p>${safe(p.description || '')}</p><p>${safe(p.category || '')}</p>
+      <p class="price">${Number(p.price).toFixed(2)} MAD</p>
+      <button class="primary" data-add="${p.id}">Ajouter au panier</button>
+    </article>`).join(''):'<p>Aucun produit disponible.</p>';
+  document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click',()=>addToCart(b.dataset.add)));
+}
+async function loadProducts(){
+  const {data,error}=await supabase.from('products').select('*').eq('published',true).order('created_at',{ascending:false});
+  if(error){document.getElementById('status').textContent='Impossible de charger les produits. Vérifie la configuration Supabase.';console.error(error);return;}
+  products=data||[];document.getElementById('status').remove();renderProducts();
+}
+function addToCart(id){const p=products.find(x=>x.id===id);if(p){cart.push(p);updateCart();}}
+function updateCart(){
+  document.getElementById('cartItems').innerHTML=cart.length?cart.map((p,i)=>`<p>${safe(p.name)} — ${Number(p.price).toFixed(2)} MAD <button data-remove="${i}">❌</button></p>`).join(''):'Ton panier est vide.';
+  document.getElementById('total').textContent='Total : '+cart.reduce((s,p)=>s+Number(p.price),0).toFixed(2)+' MAD';
+  document.querySelectorAll('[data-remove]').forEach(b=>b.addEventListener('click',()=>{cart.splice(Number(b.dataset.remove),1);updateCart();}));
+}
+async function orderInstagram(){
+  if(!cart.length){alert('Ton panier est vide !');return;}
+  const order='Bonjour ZIYAD SHOP ! Je souhaite commander :\n\n'+cart.map(p=>'- '+p.name+' : '+p.price+' MAD').join('\n')+'\n\nTotal : '+cart.reduce((s,p)=>s+Number(p.price),0).toFixed(2)+' MAD';
+  try{await navigator.clipboard.writeText(order);alert('Commande copiée ! Colle-la dans ton message Instagram.');}
+  catch(e){alert('Commande :\n'+order);}
+  window.open(INSTAGRAM,'_blank','noopener');
+}
+document.getElementById('search').addEventListener('input',renderProducts);
+document.getElementById('category').addEventListener('change',renderProducts);
+window.orderInstagram=orderInstagram;
+loadProducts();
+</script>
+</body>
+</html>

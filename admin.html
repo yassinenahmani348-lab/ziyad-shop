@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Administration - ZIYAD SHOP</title>
+<style>
+*{box-sizing:border-box;font-family:Arial}body{margin:0;background:#eef2f7;color:#17243a}
+header{background:#0b1930;color:white;padding:20px 6%;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header a{color:white}main{max-width:850px;margin:30px auto;padding:0 18px}
+.panel{background:white;padding:22px;border-radius:10px;margin:18px 0;box-shadow:0 3px 12px #00000012}
+input,textarea,select{display:block;width:100%;padding:12px;margin:9px 0;border:1px solid #ccd5e1;border-radius:6px}
+button{cursor:pointer;border:0;border-radius:6px;padding:11px 15px;font-weight:bold;background:#1769c2;color:white;margin:5px 4px 5px 0}
+.danger{background:#c62828}.hidden{display:none}.item{border-bottom:1px solid #ddd;padding:12px 0}
+#message{margin:12px 0}.muted{color:#5b6675}
+</style></head>
+<body>
+<header><strong>ZIYAD SHOP — Administration</strong><a href="./index.html">Voir la boutique</a></header>
+<main>
+<section class="panel" id="loginPanel">
+<h2>Connexion administrateur</h2><p class="muted">Connecte-toi avec le compte créé dans Supabase Authentication.</p>
+<form id="loginForm"><input id="email" type="email" placeholder="Adresse e-mail" required><input id="password" type="password" placeholder="Mot de passe" required><button type="submit">Se connecter</button></form>
+</section>
+<div id="message" role="status"></div>
+<section class="panel hidden" id="adminPanel">
+<h2>Gérer les produits</h2><button id="logoutBtn" type="button">Se déconnecter</button>
+<form id="productForm">
+<input id="name" placeholder="Nom du produit" required>
+<input id="price" type="number" min="0.01" step="0.01" placeholder="Prix en MAD" required>
+<select id="category"><option>Gaming</option><option>Électronique</option><option>Vêtements</option><option>Accessoires</option><option>Autres</option></select>
+<input id="image_url" type="url" placeholder="Lien HTTPS de la photo">
+<textarea id="description" placeholder="Description du produit"></textarea>
+<label><input id="published" type="checkbox" checked style="display:inline;width:auto"> Produit visible dans la boutique</label>
+<button type="submit">Enregistrer le produit</button><button type="button" id="cancelBtn" class="hidden">Annuler la modification</button>
+</form><h3>Mes produits</h3><div id="productList"></div>
+</section>
+</main>
+<script type="module">
+import {supabase} from './supabase.js';
+const $=id=>document.getElementById(id);
+let editingId=null;
+function message(t){$('message').textContent=t;}
+async function checkAdmin(){
+ const {data:{user}}=await supabase.auth.getUser();
+ if(!user){$('loginPanel').classList.remove('hidden');$('adminPanel').classList.add('hidden');return;}
+ const {data,error}=await supabase.from('admins').select('user_id').eq('user_id',user.id).maybeSingle();
+ if(error||!data){message("Ce compte n'a pas les droits administrateur.");await supabase.auth.signOut();return;}
+ $('loginPanel').classList.add('hidden');$('adminPanel').classList.remove('hidden');message('Connecté en tant qu’administrateur.');await loadProducts();
+}
+$('loginForm').addEventListener('submit',async e=>{
+ e.preventDefault();const {error}=await supabase.auth.signInWithPassword({email:$('email').value,password:$('password').value});
+ if(error){message('Connexion impossible : vérifie ton e-mail et ton mot de passe.');return;}await checkAdmin();
+});
+$('logoutBtn').addEventListener('click',async()=>{await supabase.auth.signOut();location.reload();});
+function resetForm(){editingId=null;$('productForm').reset();$('published').checked=true;$('cancelBtn').classList.add('hidden');}
+$('cancelBtn').addEventListener('click',resetForm);
+$('productForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const payload={name:$('name').value.trim(),price:Number($('price').value),category:$('category').value,image_url:$('image_url').value.trim()||null,description:$('description').value.trim(),published:$('published').checked};
+ if(!payload.name||!Number.isFinite(payload.price)||payload.price<=0){message('Vérifie le nom et le prix.');return;}
+ let result=editingId?await supabase.from('products').update(payload).eq('id',editingId):await supabase.from('products').insert(payload);
+ if(result.error){message('Erreur lors de l’enregistrement : '+result.error.message);return;}
+ message('Produit enregistré !');resetForm();await loadProducts();
+});
+async function loadProducts(){
+ const {data,error}=await supabase.from('products').select('*').order('created_at',{ascending:false});
+ if(error){message('Erreur de chargement : '+error.message);return;}
+ $('productList').innerHTML=(data||[]).map(p=>`<div class="item"><strong>${escapeHtml(p.name)}</strong> — ${Number(p.price).toFixed(2)} MAD <span class="muted">(${p.published?'Publié':'Masqué'})</span><br><button data-edit="${p.id}">Modifier</button><button class="danger" data-delete="${p.id}">Supprimer</button></div>`).join('')||'<p>Aucun produit pour le moment.</p>';
+ document.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>editProduct(b.dataset.edit,data)));
+ document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>deleteProduct(b.dataset.delete)));
+}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function editProduct(id,data){const p=data.find(x=>x.id===id);if(!p)return;editingId=id;$('name').value=p.name;$('price').value=p.price;$('category').value=p.category||'Autres';$('image_url').value=p.image_url||'';$('description').value=p.description||'';$('published').checked=p.published;$('cancelBtn').classList.remove('hidden');window.scrollTo({top:0,behavior:'smooth'});}
+async function deleteProduct(id){if(!confirm('Supprimer ce produit ?'))return;const {error}=await supabase.from('products').delete().eq('id',id);if(error){message('Suppression impossible : '+error.message);return;}message('Produit supprimé.');await loadProducts();}
+supabase.auth.onAuthStateChange(()=>{checkAdmin();});
+checkAdmin();
+</script></body></html>
